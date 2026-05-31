@@ -27,9 +27,13 @@ sHDL / graphREML.
 ```
 dl_greml_individual.py   # Part 1&2: DL-GREML vs AI-REML on individual-level data
 dl_greml_sumstats.py     # Part 3&4: DL-GREML vs HEELS/HDL-like on summary statistics
+dl_greml_variational.py  # variational latent-field estimator (the literal PINN)
+gpu_benchmark.py         # device-aware (CPU/CUDA) torch matrix-free solver + benchmark
+plink_io.py              # PLINK .bed/.bim/.fam reader/writer + loaders for both pipelines
+demo_plink.py            # end-to-end demo on real PLINK-format data
 METHODS.md               # the conceptual report + training advice + references
 tests/test_smoke.py      # fast end-to-end checks (no pytest needed)
-figures/                 # generated plots (fig1..fig7)
+figures/                 # generated plots (fig1..fig9)
 requirements.txt
 ```
 
@@ -54,8 +58,35 @@ python dl_greml_sumstats.py --demo                   # total h2 comparison      
 python dl_greml_sumstats.py --stratified             # enrichment, sHDL-style   (fig7)
 python dl_greml_sumstats.py --all
 
+# Variational latent-field estimator (the literal PINN) — bias-vs-rank study (fig8)
+python dl_greml_variational.py --demo
+
+# Device-aware GPU benchmark (CPU here; --device cuda / both on a GPU box) (fig9)
+python gpu_benchmark.py --device cpu --n-list 500,1000,2000,3000
+python gpu_benchmark.py --device both --n-list 2000,5000,10000,50000   # on CUDA
+
+# Run on real PLINK data (synthetic fileset generated in-script; swap in your paths)
+python demo_plink.py
+
 # smoke tests (~seconds)
 python tests/test_smoke.py
+```
+
+### Running on your own data (PLINK)
+
+```python
+from plink_io import dataset_from_plink, sumstatdata_from_plink, read_sumstats
+from dl_greml_individual import MatrixFreeStochasticREML, OptConfig
+from dl_greml_sumstats import DLSumstatsREML
+
+# individual-level: a .bed/.bim/.fam prefix + a phenotype vector y (+ optional covars)
+data = dataset_from_plink("mycohort", y, covariates=None, build_grm=False)
+print(MatrixFreeStochasticREML(OptConfig()).fit(data).h2)
+
+# summary statistics: a reference-panel .bed + a GWAS sumstats file (SNP, Z, N cols)
+ss   = read_sumstats("trait.sumstats")
+data = sumstatdata_from_plink("refpanel", ss, block_size=500)
+print(DLSumstatsREML(jackknife=True).fit(data).h2)
 ```
 
 Useful flags: `--n/--m/--h2` (individual cohort size & truth), `--blocks/--block-size/--n-gwas`

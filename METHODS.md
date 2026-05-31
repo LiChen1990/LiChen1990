@@ -241,6 +241,54 @@ These are the settings that made the implementations here behave:
 
 ---
 
+## Part 5 — extensions: the variational PINN, GPU, and PLINK
+
+### 5.1 Variational / latent-field estimator — the *literal* PINN (`dl_greml_variational.py`)
+
+Where Parts 2 & 4 keep only the two variance components as parameters, here we
+**parametrise the latent field itself** — the per-SNP effects `u` — exactly as a PINN
+parametrises the unknown PDE solution. With model `y = Xb + Wu + e`, `u ~ N(0,σ_g²I)`,
+a Gaussian posterior `q(u)=N(m,Σ)` gives a closed-form, fully differentiable, matrix-free ELBO
+
+```
+loss = -ELBO = [data-fit term: -1/2σ_e² E_q‖y-Xb-Wu‖²]  +  [KL(q‖prior): the "physics"]
+```
+
+minimised by Adam over `{m, Σ, b, σ_g², σ_e²}`. Heritability falls out of the learned
+variance components. This is the most faithful PINN analogue: a parametrised field + a
+physics-informed (likelihood + prior) loss.
+
+**Honest result (fig8):** with a **mean-field** `Σ=diag(d²)`, this **underestimates h²**
+(by ~0.1 when M≲N, severely when M≫N) — the well-known *VI heritability bias*: mean-field
+ignores the posterior correlations among effects induced by the data. Enriching the posterior
+to `Σ = diag(d²) + BBᵀ` (rank `k`) **monotonically shrinks the bias toward the exact AI-REML
+value** as `k` grows (measured: gap −0.114 → −0.097 → −0.079 → −0.070 for k=0,32,128,256;
+full unbiasedness needs `k≈min(N,M)`, where the ELBO becomes tight and equals REML).
+
+**Lesson:** the latent-field PINN is elegant and is the right tool when you actually want the
+*effects* (BLUP / fine-mapping), but for *heritability* the **marginal/collapsed** formulation of
+Parts 2 & 4 — which integrates the field out analytically — is preferred precisely because it
+sidesteps this bias. Same governing equation, smarter solver.
+
+### 5.2 GPU path (`gpu_benchmark.py`)
+
+The matrix-free solver only needs `x ↦ Vx = σ_g² W(Wᵀx) + σ_e² x`, an `O(NM)` matmul, so it maps
+onto a GPU with **no algorithmic change**. `TorchMatrixFreeREML` is the device-agnostic torch
+version (identical math to the numpy solver); `--device cuda` (or `both`) runs/benchmarks on the GPU
+and falls back to CPU with a warning if none is present. On a GPU the `Wᵀx`/`Wx` products and the
+batched CG dominate and parallelise extremely well, which is where the N=50k–500k regime becomes
+routine.
+
+### 5.3 Real data via PLINK (`plink_io.py`, `demo_plink.py`)
+
+A dependency-free PLINK1 `.bed/.bim/.fam` reader/writer (exact round-trip, missing-genotype aware)
+plus two loaders: `dataset_from_plink(...)` builds a `Dataset` (standardised genotypes → GRM
+convention) for the individual-level pipeline, and `sumstatdata_from_plink(...)` builds per-block LD
+`R` from a reference panel and aligns GWAS Z-scores (converted to `β̂ = Z/√N`) for the
+summary-statistics pipeline. `demo_plink.py` runs both end-to-end on a synthetic fileset; swap the
+prefixes for your own PLINK/sumstats paths. (Note: summary-stat estimates attenuate with finite
+reference-panel size — use a large, ancestry-matched panel, exactly as HEELS/HDL/graphREML require.)
+
 ## References (verified)
 
 - GREML / GCTA: Yang et al., *Nat Genet* 2010; *AJHG* 2011.
