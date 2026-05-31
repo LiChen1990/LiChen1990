@@ -1,0 +1,7 @@
+# DL-GREML reference implementations
+# CPU is sufficient for the demos; a CUDA build of torch accelerates the
+# matrix-free / autodiff paths at large N.
+numpy>=1.24
+scipy>=1.10
+matplotlib>=3.7
+torch>=2.0
